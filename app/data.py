@@ -62,7 +62,7 @@ class FacilityData:
         finish = self._parse(end, time(23)) if end else self.last
         if begin > finish:
             raise ToolError("start is after end.")
-        if begin < self.first or finish > self.last:
+        if begin < self.first or finish >= self.last + timedelta(hours=1):
             raise ToolError(
                 f"No data for all of {stamp(begin)} to {stamp(finish)}. "
                 f"Readings only cover {stamp(self.first)} to {stamp(self.last)}."

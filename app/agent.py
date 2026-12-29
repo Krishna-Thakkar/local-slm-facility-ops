@@ -44,7 +44,7 @@ class Agent:
     def ask(self, session_id: str, message: str) -> dict:
         turns = self.store.turns(session_id)
         incident = turns[-1]["incident"] if turns else None
-        may_create = wants_work_order(message, turns[-1]["answer"] if turns else "")
+        may_create = wants_work_order(message, turns[-1]["answer"] if turns else "", incident or "")
         past = context.history(turns)
         current = [context.user_message(message, incident)]
         old_facts = [fact for turn in turns for fact in turn["facts"]]

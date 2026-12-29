@@ -22,6 +22,11 @@ def test_date_only_range_covers_the_whole_day(data):
     assert len(data.readings("GIFT-T2", "water_kl", begin, finish)) == 24
 
 
+def test_range_may_end_anywhere_inside_the_last_hour(data):
+    begin, finish = data.window("2026-12-07T00:00", "2026-12-13T23:59")
+    assert len(data.readings("GIFT-T2", "water_kl", begin, finish)) == 168
+
+
 @pytest.mark.parametrize("start,end,message", [
     ("2026-12-01", "2026-12-01", "Readings only cover"),
     ("1 December", None, "not a date"),

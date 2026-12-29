@@ -5,7 +5,7 @@ keep it as memory, and the agent falls back to it if the model's own answer fail
 """
 from statistics import mean
 
-from app.data import UNITS, FacilityData, ToolError, stamp
+from app.data import UNITS, FacilityData, ToolError, stamp, words
 from app.sops import RULES, SopLibrary
 from app.store import Store
 
@@ -22,6 +22,7 @@ def schema(name: str, description: str, required: list[str], **params) -> dict:
 
 
 BUILDING = "Building ID or name, e.g. GIFT-T1 or Tower 1"
+ONE_OR_ALL = "One building's ID or name, or 'all'. Use 'all' unless the user names one building."
 START = "Start, YYYY-MM-DD or YYYY-MM-DDTHH:MM. Omit for the whole week."
 END = "End (inclusive), same format. Omit for the whole week."
 SOP = {"type": "string", "enum": list(RULES), "description":
@@ -33,14 +34,14 @@ SCHEMAS = [
            ["building"], building=BUILDING),
     schema("query_readings",
            "Get total, average, min and max of one sensor metric. "
-           "Omit building to compare all buildings.",
-           ["metric"],
+           "Compares all buildings in one call.",
+           ["metric", "building"],
            metric={"type": "string", "enum": list(UNITS)},
-           building=BUILDING, start=START, end=END),
+           building=ONE_OR_ALL, start=START, end=END),
     schema("check_sop",
            "Check readings against an SOP's limits to find problems. Use for 'was anything "
-           "wrong', leaks, or equipment left on. Omit building to check all buildings.",
-           ["sop_id"], sop_id=SOP, building=BUILDING, start=START, end=END),
+           "wrong', leaks, or equipment left on.",
+           ["sop_id", "building"], sop_id=SOP, building=ONE_OR_ALL, start=START, end=END),
     schema("search_sops", "Get the SOP text: thresholds and the actions to take.",
            ["query"], query="SOP ID or topic, e.g. SOP-H02 or water leak"),
     schema("create_work_order",
@@ -60,6 +61,8 @@ def validate(name: str, args) -> dict:
         raise ToolError("Arguments must be a JSON object.")
     props, required = SPECS[name]["properties"], SPECS[name]["required"]
     args = {k: v for k, v in args.items() if v not in (None, "")}
+    if name in ("query_readings", "check_sop"):
+        args.setdefault("building", "all")  # small models often leave it blank to mean "all"
     unknown = [k for k in args if k not in props]
     missing = [k for k in required if k not in args]
     if unknown or missing:
@@ -92,9 +95,14 @@ class Toolbox:
         return {"summary": f"{b['name']} ({b['building_id']}) is a {b['type']} building. "
                            f"Facility manager: {b['facility_manager']}.", **b}
 
-    def query_readings(self, metric, building=None, start=None, end=None) -> dict:
+    def _chosen(self, building: str) -> list[dict]:
+        if words(building) <= {"all", "any", "every", "building", "buildings"}:
+            return list(self.data.buildings.values())
+        return [self.data.resolve(building)]
+
+    def query_readings(self, metric, building="all", start=None, end=None) -> dict:
         begin, finish = self.data.window(start, end)
-        chosen = [self.data.resolve(building)] if building else self.data.buildings.values()
+        chosen = self._chosen(building)
         unit, rows = UNITS[metric], []
         for b in chosen:
             points = self.data.readings(b["building_id"], metric, begin, finish)
@@ -111,22 +119,22 @@ class Toolbox:
         rows.sort(key=lambda r: r["max"], reverse=True)
         top = rows[0]
         total = f"total {top['total']} {unit}, " if "total" in top else ""
-        lead = "" if building else "Highest peak: "
+        lead = "Highest peak: " if len(rows) > 1 else ""
         return {"summary": f"{lead}{top['building']}, {metric}, {stamp(begin)} to {stamp(finish)}: "
                            f"{total}average {top['average']}, max {top['max']} {unit} "
                            f"at {top['max_at']}.",
                 "unit": unit, "buildings_compared": len(rows), "results": rows}
 
-    def _incidents(self, sop_id, building=None, start=None, end=None):
+    def _incidents(self, sop_id, building="all", start=None, end=None):
         begin, finish = self.data.window(start, end)
-        chosen = [self.data.resolve(building)] if building else self.data.buildings.values()
+        chosen = self._chosen(building)
         return [i for b in chosen for i in RULES[sop_id](b, self.data)
                 if i.start <= finish and i.end >= begin]
 
-    def check_sop(self, sop_id, building=None, start=None, end=None) -> dict:
+    def check_sop(self, sop_id, building="all", start=None, end=None) -> dict:
         found = self._incidents(sop_id, building, start, end)
-        where = self.data.resolve(building)["name"] if building else "all buildings"
         if not found:
+            where = ", ".join(b["name"] for b in self._chosen(building))
             return {"summary": f"{sop_id}: no problem found for {where} in that period."}
         # Clear problems first, then ones needing verification, then log-only ones.
         found.sort(key=lambda i: (i.priority is None, bool(i.caution)))
@@ -157,7 +165,8 @@ class Toolbox:
             raise ToolError(f"Not created: {sop_id} does not call for a work order for "
                             f"{building} in that period.")
         order, is_new = self.store.create_work_order(found[-1], session_id)
-        state = "created" if is_new else "already exists, no duplicate created"
-        return {"summary": f"Work order {order['id']} {state}: {order['priority']} to "
+        state = (f"Work order {order['id']} created" if is_new else
+                 f"No new work order: existing work order {order['id']} already covers this")
+        return {"summary": f"{state}: {order['priority']} to "
                            f"{order['team']} for {order['building_id']} under {sop_id}. "
                            f"{order['description']}"}
