@@ -1,6 +1,6 @@
 import pytest
 
-from app.guards import ungrounded, wants_work_order
+from app.guards import claims_action, claims_work_order, ungrounded, wants_work_order
 
 EVIDENCE = '{"summary": "Peak 11.2 °C at Sat 12 Dec 2026 14:00; 84.7% of 1103.7 kWh"}'
 
@@ -19,6 +19,10 @@ def test_the_data_period_may_be_stated_without_a_tool_call():
     answer = "No data for 1 December 2026. Readings cover 7 to 13 December 2026."
     assert ungrounded(answer, "", "Energy on 1 December?") == []
     assert ungrounded("It was 13 °C.", "", "How warm?") == ["13"]
+
+
+def test_real_building_ids_may_be_listed():
+    assert ungrounded("Try GIFT-T1 or GIFT-Z3.", "", "", ["GIFT-T1"]) == ["GIFT-Z3"]
 
 
 @pytest.mark.parametrize("answer,bad", [
@@ -53,3 +57,29 @@ STATED = "SOP-W01 calls for a P1 work order to PLB-1."
 ])
 def test_work_order_consent(message, last, incident, expected):
     assert wants_work_order(message, last, incident) is expected
+
+
+@pytest.mark.parametrize("answer,expected", [
+    ("A P3 work order has been raised for HVAC-North.", True),
+    ("Work order 1 has been created: P1 to HVAC-Critical.", True),
+    ("I have raised a work order.", True),
+    ("I've created the P1 work order.", True),
+    ("A P1 work order is required for HVAC-Critical.", False),
+    ("A P1 work order must be raised.", False),
+    ("No work order has been created.", False),
+    ("I can raise a work order if you want.", False),
+])
+def test_spots_claims_that_a_work_order_exists(answer, expected):
+    assert claims_work_order(answer) is expected
+
+
+@pytest.mark.parametrize("answer,expected", [
+    ("Vikram Desai has been notified.", True),
+    ("I have notified the facility manager.", True),
+    ("The standby chiller was started.", True),
+    ("Vikram Desai must be notified immediately.", False),
+    ("Notify Vikram Desai and check the standby chiller.", False),
+    ("The facility manager has not been notified.", False),
+])
+def test_spots_claims_of_actions_the_system_cannot_take(answer, expected):
+    assert claims_action(answer) is expected

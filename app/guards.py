@@ -20,6 +20,11 @@ AGREE = re.compile(r"\W*(?:yes|yep|ok|okay|sure|please|go ahead|do it|do that|pr
 OFFER = re.compile(r"\b(?:would you like|do you want|want me to|shall i|should i|if you'd like|"
                    r"if you want|i can)\b", re.I)
 REFUSAL = re.compile(r"\b(?:don'?t|do not|not|never|without|no)\b", re.I)
+CLAIM = re.compile(r"\bwork ?order\b.*\b(?:has been|have been|was|is now)\s+(?:\w+ly )?(?:raised|created|logged|"
+                   r"opened|submitted)|\b(?:i have|i've|i)\s+(?:raised|created|logged|opened|submitted)"
+                   r"\b.*\bwork ?order", re.I)
+ACTION = re.compile(r"\b(?:has been|have been|was|were)\s+(?:\w+ly )?(?:notified|informed|alerted|started|isolated)"
+                    r"|\b(?:i have|i've|i)\s+(?:notified|informed|alerted|started|isolated)\b", re.I)
 QUESTION = re.compile(r"^\W*(?:who|what|when|where|why|how|which|should|did|do|does|is|are|was|"
                       r"were|has|have)\b", re.I)
 
@@ -32,7 +37,7 @@ def numbers(text: str) -> list[str]:
     return [n.replace(",", "") for n in NUMBER.findall(CLOCK.sub(to_24h, text))]
 
 
-def ungrounded(answer: str, evidence: str, question: str) -> list[str]:
+def ungrounded(answer: str, evidence: str, question: str, known_ids=()) -> list[str]:
     """Numbers and building IDs in the answer that no tool result supports.
 
     Rounding is allowed (84.7 may become 85). From the question, only dates and building
@@ -47,8 +52,18 @@ def ungrounded(answer: str, evidence: str, question: str) -> list[str]:
         decimals = len(n.partition(".")[2])
         if not any(abs(round(k, decimals) - float(n)) < 1e-9 for k in known):
             bad.append(n)
-    allowed_ids = (evidence + question).upper()
+    allowed_ids = " ".join([evidence, question, *known_ids]).upper()
     return bad + [i for i in BUILDING_ID.findall(answer) if i.upper() not in allowed_ids]
+
+
+def claims_work_order(answer: str) -> bool:
+    """True if the answer says a work order was created."""
+    return any(CLAIM.search(s) and not REFUSAL.search(s) for s in re.split(r"[.!?\n]+", answer))
+
+
+def claims_action(answer: str) -> bool:
+    """True if the answer says something was done that only a person can do."""
+    return any(ACTION.search(s) and not REFUSAL.search(s) for s in re.split(r"[.!?\n]+", answer))
 
 
 def wants_work_order(message: str, last_answer: str = "", incident: str = "") -> bool:

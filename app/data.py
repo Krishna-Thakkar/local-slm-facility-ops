@@ -20,7 +20,7 @@ class ToolError(Exception):
 
 
 def words(text: str) -> set[str]:
-    text = text.lower().replace("center", "centre")
+    text = re.sub(r"(?<=\w{3})s\b", "", text.lower().replace("center", "centre"))  # plurals
     return set(re.findall(r"[a-z]+\d*|\d+", text))
 
 
@@ -42,14 +42,18 @@ class FacilityData:
         times = [t for points in self.series.values() for t, _ in points]
         self.first, self.last = min(times), max(times)
 
-    def resolve(self, text: str) -> dict:
-        """Find one building from an ID, name or type. Never guess."""
+    def matching(self, text: str) -> list[dict]:
+        """Every building whose ID, name or type contains all the words given."""
         wanted = words(text) - FILLER
-        matches = [
+        return [
             b
             for b in self.buildings.values()
             if wanted and wanted <= words(f"{b['building_id']} {b['name']} {b['type']}")
         ]
+
+    def resolve(self, text: str) -> dict:
+        """Find exactly one building. Never guess."""
+        matches = self.matching(text)
         if len(matches) == 1:
             return matches[0]
         known = ", ".join(f"{b['building_id']} ({b['name']})" for b in self.buildings.values())

@@ -1,13 +1,16 @@
 """The agent loop: the model picks tools, code runs them, code checks the answer."""
 import json
+import logging
 import re
 
 from app import config, context
 from app.data import ToolError
-from app.guards import ungrounded, wants_work_order
+from app.guards import claims_action, claims_work_order, ungrounded, wants_work_order
 from app.tools import SCHEMAS
 
+logger = logging.getLogger("uvicorn.error")
 TOOL_TAG = re.compile(r"<tool_call>(.*?)(?:</tool_call>|$)", re.S)
+NUDGE = "\n(Look this up with a tool call. Only if no tool applies, answer directly.)"
 APOLOGY = "I could not complete that request."
 
 
@@ -49,7 +52,7 @@ class Agent:
         current = [context.user_message(message, incident)]
         old_facts = [fact for turn in turns for fact in turn["facts"]]
         facts, evidence, log, seen = [], [], [], set()
-        answer, corrected, repeats = None, False, 0
+        answer, nudged, corrected, repeats = None, False, False, 0
 
         for _ in range(config.MAX_STEPS):
             reply = self.llm.chat(context.fit(past, current, config.PROMPT_BUDGET), SCHEMAS)
@@ -57,17 +60,27 @@ class Agent:
 
             if not calls:
                 text = (reply.get("content") or "").strip()
-                bad = ungrounded(text, " ".join(evidence + old_facts), message)
+                if not log and not nudged:  # do not trust an answer given from memory
+                    nudged = True
+                    current = [context.user_message(message + NUDGE, incident)]
+                    continue
+                bad = ungrounded(text, " ".join(evidence + old_facts), message,
+                                 self.toolbox.data.buildings)
+                if claims_work_order(text) and not any("Work order" in f for f in facts + old_facts):
+                    bad.append("the claim that a work order was created (none was)")
+                if claims_action(text):
+                    bad.append("the claim that someone was notified or equipment was changed (you cannot do that)")
                 if text and not bad:
                     answer = text
                     break
+                logger.warning("Rejected answer %r: %s", text, bad)
                 if corrected:
                     break  # second bad answer: use the tool results instead
                 corrected = True
                 current += [
                     {"role": "assistant", "content": text},
                     {"role": "user", "content":
-                        f"These values are not in any tool result: {', '.join(bad) or 'empty answer'}. "
+                        f"These are not supported by any tool result: {', '.join(bad) or 'empty answer'}. "
                         "Call a tool if you need data, then answer using only tool results."},
                 ]
                 continue
@@ -96,6 +109,8 @@ class Agent:
         if answer is None:
             useful = [c["result"] for c in log if c["ok"]] or [c["result"] for c in log[-1:]]
             answer = " ".join(useful) if useful else APOLOGY
+            if not useful and incident:
+                answer += f" What I know so far: {incident}"
         self.store.add_turn(session_id, message, answer, facts, incident)
         return {"session_id": session_id, "answer": answer, "tool_calls": log}
 

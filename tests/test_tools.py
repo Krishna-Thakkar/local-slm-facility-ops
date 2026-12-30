@@ -29,6 +29,12 @@ def test_all_buildings_can_be_asked_for(toolbox, everything):
     assert result["buildings_compared"] == 4
 
 
+@pytest.mark.parametrize("group", ["office tower", "office towers", "commercial offices", "tower"])
+def test_a_group_of_buildings_is_checked_together(toolbox, group):
+    result = run(toolbox, "query_readings", metric="water_kl", building=group)
+    assert result["buildings_compared"] == 2
+
+
 def test_data_centre_chiller_breach(toolbox):
     text = run(toolbox, "check_sop", sop_id="SOP-H02", building="GIFT-D1")["summary"]
     for part in ["Sat 12 Dec 2026 14:00", "Peak 11.2 °C", "4 hours above 9.0", "P1", "HVAC-Critical"]:
@@ -36,7 +42,7 @@ def test_data_centre_chiller_breach(toolbox):
 
 
 def test_short_chiller_excursion_is_log_only(toolbox):
-    assert "Log only" in run(toolbox, "check_sop", sop_id="SOP-H02", building="GIFT-T2")["summary"]
+    assert "log only" in run(toolbox, "check_sop", sop_id="SOP-H02", building="GIFT-T2")["summary"]
 
 
 def test_only_tower_1_ran_overnight(toolbox):
@@ -48,7 +54,7 @@ def test_only_tower_1_ran_overnight(toolbox):
 def test_real_leak_ranks_above_steady_data_centre_flow(toolbox):
     result = run(toolbox, "check_sop", sop_id="SOP-W01", building="all")
     assert [r["building_id"] for r in result["results"]] == ["GIFT-T2", "GIFT-D1"]
-    assert "Verify before raising" in result["summary"]
+    assert "Verify first; only if confirmed, a P1 work order to PLB-2" in result["summary"]
 
 
 def test_indoor_air(toolbox):

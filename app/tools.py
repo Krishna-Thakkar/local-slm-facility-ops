@@ -21,8 +21,9 @@ def schema(name: str, description: str, required: list[str], **params) -> dict:
     }}
 
 
-BUILDING = "Building ID or name, e.g. GIFT-T1 or Tower 1"
-ONE_OR_ALL = "One building's ID or name, or 'all'. Use 'all' unless the user names one building."
+BUILDING = "The building in the user's own words: ID, name or type"
+ONE_OR_ALL = ("The building in the user's own words (ID, name or type), or 'all'. "
+              "Use 'all' unless the user names one building.")
 START = "Start, YYYY-MM-DD or YYYY-MM-DDTHH:MM. Omit for the whole week."
 END = "End (inclusive), same format. Omit for the whole week."
 SOP = {"type": "string", "enum": list(RULES), "description":
@@ -98,7 +99,8 @@ class Toolbox:
     def _chosen(self, building: str) -> list[dict]:
         if words(building) <= {"all", "any", "every", "building", "buildings"}:
             return list(self.data.buildings.values())
-        return [self.data.resolve(building)]
+        # A type such as "office towers" means all of them. This is safe because it only reads.
+        return self.data.matching(building) or [self.data.resolve(building)]
 
     def query_readings(self, metric, building="all", start=None, end=None) -> dict:
         begin, finish = self.data.window(start, end)
@@ -146,8 +148,9 @@ class Toolbox:
         for i in first.values():
             count = sum(x.building_id == i.building_id for x in found)
             name = self.data.buildings[i.building_id]["name"]
-            action = (f"SOP calls for a {i.priority} work order to {i.team}."
-                      if i.priority else "Log only, no work order needed.")
+            order = f"a {i.priority} work order to {i.team}"
+            action = (f"Verify first; only if confirmed, {order}." if i.caution else
+                      f"SOP calls for {order}." if i.priority else "Outside the normal range, but log only: no work order needed.")
             more = f" Happened {count} times; first shown." if count > 1 else ""
             lines.append(f"{name} ({i.building_id}), {stamp(i.start)} to {stamp(i.end)}: "
                          f"{' '.join(filter(None, [i.evidence, i.caution]))} {action}{more}")
