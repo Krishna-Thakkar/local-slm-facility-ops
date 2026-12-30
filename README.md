@@ -91,10 +91,10 @@ The guiding rule: **the model chooses tools and words the answer; code does the 
 
 | Model | Key-fact checks | Average time | Model server memory |
 | --- | --- | --- | --- |
-| **qwen3:4b-instruct** | **10/10** | 40 s | 3.8 GB |
+| **qwen3:4b-instruct** | **10/10** | 36 s | 3.8 GB |
 | qwen3:1.7b | 5/10 | 15 s | 2.5 GB |
 
-The 1.7B model checked the wrong building and reported no problem with the data centre's chilled water. In operations, a missed P1 costs more than 25 seconds. The prompts were tuned on the 4B model, so the comparison favours it somewhat.
+The 1.7B model checked the wrong building and reported no problem with the data centre's chilled water. In operations, a missed P1 costs more than 20 extra seconds. The prompts were tuned on the 4B model, so the comparison favours it somewhat.
 
 Ruled out: `qwen3:4b` has the same digest as the thinking build, which would write long reasoning at about 5 tokens per second here. `qwen3.5:4b` reports 4.2B parameters, over the limit.
 
@@ -129,7 +129,7 @@ Token counts are estimated on the high side (2.5 characters per token). The syst
 
 1. A larger question set with paraphrases, scored on tool choice as well as wording.
 2. Check each claim against the specific tool result it came from.
-3. Streaming, since 40 seconds of silence is the worst part of using it.
+3. Streaming, since half a minute of silence is the worst part of using it.
 4. Free-form work orders with an explicit confirmation step.
 5. Authentication and per-user audit of work orders.
 
@@ -148,4 +148,4 @@ Elapsed time on 30 December 2026, from file and commit times:
 | Brief, data analysis, design and plan | about 15 min |
 | Tools, guards, agent loop, API and tests | about 5 min |
 | Docker, live model runs and fixes | about 2 h 5 min, mostly waiting for the model |
-| Model comparison, README and final checks | about 45 min |
+| Model comparison, README and final checks | about 20 min |
