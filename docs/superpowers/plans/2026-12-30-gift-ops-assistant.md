@@ -12,6 +12,8 @@
 
 **Time log:** note the start and end of each task as you go. The submission needs real figures.
 
+> **Note:** this is the plan as written before the first live model run. Tasks 6 and 7 changed several modules, so the code in `app/` is the current version. The README lists what changed and why.
+
 ---
 
 ### Task 1: Project setup and data access

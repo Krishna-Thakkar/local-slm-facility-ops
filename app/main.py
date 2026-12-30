@@ -8,13 +8,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import config
+from app import config, context
 from app.agent import Agent
 from app.data import FacilityData
 from app.llm import ModelUnavailable, Ollama
 from app.sops import SopLibrary
 from app.store import Store
-from app.tools import Toolbox
+from app.tools import SCHEMAS, Toolbox
 
 log = logging.getLogger("uvicorn.error")
 
@@ -34,6 +34,9 @@ def create_app(llm=None, db_path=config.DB_PATH, data_dir=config.DATA_DIR) -> Fa
         for _ in range(60):
             try:
                 llm.load()
+                # Ollama caches the fixed start of the prompt, so the first real question is faster.
+                llm.chat(context.fit([], [context.user_message("Hello", None)],
+                                     config.PROMPT_BUDGET), SCHEMAS)
                 return
             except ModelUnavailable as error:
                 log.warning("Model not ready yet: %s", error)

@@ -115,3 +115,12 @@ Tools are tested against the expected answers. The loop and API are tested with 
 ## Out of scope
 
 User interface, authentication, vector search, streaming, and free-form work orders.
+
+## Changes after live testing
+
+- An answer given without any tool call is asked again once, with an instruction to look it up.
+- Answers that claim a work order was created, or that someone was notified, are rejected unless it happened.
+- Read-only tools accept "all" or a group such as "office towers".
+- The system prompt no longer lists the buildings, so the model has to look them up.
+- Consent needs an explicit request, a "raise it" that refers to a known incident, or a yes to an actual offer.
+- `qwen3:4b-instruct` was kept: 10/10 against 5/10 for `qwen3:1.7b`.
